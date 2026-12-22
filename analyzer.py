@@ -129,7 +129,9 @@ def score_ranges(markets: list, forecast: dict) -> list:
         low = m["range_low"]
         high = min(m["range_high"], mu + 5 * sigma)
 
+        # CDF 相减在尾部可能因浮点误差产生极小负值，clamp 到 [0, 1]
         prob = norm.cdf(high + 0.5, mu, sigma) - norm.cdf(low - 0.5, mu, sigma)
+        prob = max(0.0, min(1.0, prob))
 
         yes_price = m.get("yes_price", 0) or 0
         no_price = m.get("no_price", 0) or 0

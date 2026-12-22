@@ -32,6 +32,7 @@ def build_yes_structures(
     max_cost: float = MAX_STRUCTURE_COST,
     min_ranges: int = 2,
     max_ranges: int = 5,
+    current_count: int = 0,
 ) -> list:
     markets = sorted(markets, key=lambda m: m["range_low"])
     structures = []
@@ -62,6 +63,10 @@ def build_yes_structures(
             coverage_low = group[0]["range_low"]
             coverage_high = group[-1]["range_high"]
 
+            # 排除已经被当前计数完全越过的区间（不可能命中，白送钱是假象）
+            if current_count and coverage_high < current_count:
+                continue
+
             structures.append({
                 "ranges": [(m["range_low"], m["range_high"]) for m in group],
                 "slugs": [m["slug"] for m in group],
@@ -77,7 +82,11 @@ def build_yes_structures(
                 ],
             })
 
-    structures.sort(key=lambda s: s["potential_profit"], reverse=True)
+    # 按 ROI 排序，但极低价格的荒谬区间（成本<1c）排在后面，
+    # 优先展示落在合理概率区间的结构。
+    structures.sort(
+        key=lambda s: (s["total_cost"] < 0.01, -s["potential_profit"])
+    )
     return structures
 
 

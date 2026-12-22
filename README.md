@@ -19,14 +19,39 @@ This toolkit automates the analysis:
 ## Project Structure
 
 ```
-config.py              — Configuration and constants
-polymarket_client.py   — Polymarket API client (Gamma + CLOB)
-tweet_tracker.py       — xtracker.io scraper with local history
-analyzer.py            — Statistical analysis: rolling avg, wave detection, forecast
-position_builder.py    — Position structure optimizer
-trade_logger.py        — CSV trade journal with analytics
-main.py                — CLI dashboard tying everything together
+config.py                  — Configuration and constants
+polymarket_client.py       — Polymarket API client (Gamma + CLOB)
+tweet_tracker.py           — XTracker API client (xtracker.polymarket.com) + local history
+analyzer.py                — Statistical analysis: rolling avg, wave detection, forecast
+position_builder.py        — Position structure optimizer
+trade_logger.py            — CSV trade journal with analytics
+main.py                    — CLI dashboard tying everything together
+
+# 历史数据采集与策略回测
+market_parse.py            — 市场 question 解析（区间 / 计数窗口）
+collect_history.py         — 全量推文 + 市场 + 结算数据采集
+collect_price_history.py   — 活跃市场热门区间价格历史
+collect_settled_prices.py  — 已结算市场各区间的小时级价格历史（回测用）
+backtest.py                — walk-forward 计数模型 vs 市场价回测
+build_backtest_report.py   — 回测报告 HTML（data/backtest.html）
+build_dashboard_data.py / build_report.py — 历史数据看板（data/dashboard.html）
+run_backtest.sh            — 一键：采价格 → 回测 → 报告
 ```
+
+## 策略回测（Backtest）
+
+```bash
+./run_backtest.sh          # 先采已结算市场小时级价格，再回测 + 生成 data/backtest.html
+# 或分步：
+.venv/bin/python collect_settled_prices.py --dry-run   # 看要采哪些 token
+.venv/bin/python collect_settled_prices.py             # 断点续采，约 1476 个 token
+.venv/bin/python backtest.py
+.venv/bin/python build_backtest_report.py
+```
+
+回测评估三件事：A 概率校准（Brier/LogLoss 模型 vs 市场，按剩余时间/价格分层）；
+B 快照交易（T-96h…T-1h 各时点按模型与市场偏差买 YES/NO 持有到结算，含阈值/成本敏感性）；
+C 末段已锁定收割（计数已超区间上限但 YES 仍有报价时买 NO）。
 
 ## Quick Start
 

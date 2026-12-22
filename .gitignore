@@ -4,6 +4,7 @@ __pycache__/
 .env
 tweet_history.json
 trades.csv
+data/
 *.egg-info/
 dist/
 build/

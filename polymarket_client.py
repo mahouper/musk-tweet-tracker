@@ -18,21 +18,71 @@ from config import POLYMARKET_GAMMA_API, POLYMARKET_CLOB_API
 # Gamma API endpoint /public-search allows keyword-based search.
 # We filter only active events with "tweet" in the title.
 
-def search_tweet_markets(query: str = "elon tweets", limit: int = 10) -> list:
+# 多关键词搜索：不同关键词命中的市场不同，合并去重后按 id 倒序（新的在前）
+DEFAULT_SEARCH_QUERIES = [
+    "Elon tweets December",
+    "Elon Musk tweets",
+    "Elon Musk # of tweets",
+]
+
+
+def search_tweet_markets(queries: list = None, limit: int = 100) -> list:
+    """搜索未结算的马斯克推文市场。
+
+    Gamma API 的 active 字段不可靠（已结算 event 仍为 True），
+    必须同时检查 event.closed 和子市场的 acceptingOrders。
+    """
+    if queries is None:
+        queries = DEFAULT_SEARCH_QUERIES
+
+    found = {}
+    for query in queries:
+        try:
+            resp = requests.get(
+                f"{POLYMARKET_GAMMA_API}/public-search",
+                params={"q": query, "limit": limit},
+                timeout=15,
+            )
+            resp.raise_for_status()
+            events = resp.json().get("events", [])
+        except Exception:
+            continue
+
+        for e in events:
+            title = e.get("title", "").lower()
+            if "elon" not in title or "tweet" not in title:
+                continue
+            if e.get("closed"):
+                continue
+            open_markets = [
+                m for m in e.get("markets", [])
+                if not m.get("closed") and m.get("acceptingOrders")
+            ]
+            if not open_markets:
+                continue
+            found[e.get("id")] = e
+
+    events = list(found.values())
+    # id 越大通常越新，把新市场排前面
+    events.sort(key=lambda e: int(e.get("id") or 0), reverse=True)
+    return events
+
+
+def get_event_by_slug(slug: str) -> Optional[dict]:
+    """按 slug 精确获取某个 event（避免搜索遗漏）。"""
     resp = requests.get(
-        f"{POLYMARKET_GAMMA_API}/public-search",
-        params={"q": query, "limit": limit},
+        f"{POLYMARKET_GAMMA_API}/events",
+        params={"slug": slug},
         timeout=15,
     )
     resp.raise_for_status()
     data = resp.json()
-
-    events = data.get("events", [])
-    tweet_events = [
-        e for e in events
-        if "tweet" in e.get("title", "").lower() and e.get("active")
-    ]
-    return tweet_events
+    if isinstance(data, list):
+        return data[0] if data else None
+    if isinstance(data, dict):
+        events = data.get("events", [])
+        return events[0] if events else (data if data.get("slug") else None)
+    return None
 
 
 # ── 1.2 Parse range markets from an event ───────────────────────────
